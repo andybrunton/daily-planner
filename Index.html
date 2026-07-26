@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Daily Planner</title>
+  
+  <!-- PWA Manifest -->
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#1e1e1e">
+  
+  <style>
+    /* --- Base Styling --- */
+    body {
+      background-color: #1e1e1e;
+      color: #ffffff;
+      font-family: system-ui, -apple-system, sans-serif;
+      margin: 0;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 400px;
+    }
+
+    h1 {
+      text-align: center;
+      color: #4ade80;
+      margin-bottom: 10px;
+    }
+
+    /* --- Mood Tracker Styling --- */
+    .mood-tracker {
+      text-align: center;
+      margin: 20px 0 30px 0;
+      background: #2a2a2a;
+      padding: 15px;
+      border-radius: 12px;
+    }
+
+    .mood-tracker p {
+      color: #a0a0a0;
+      margin: 0 0 12px 0;
+      font-size: 14px;
+    }
+
+    .emoji-container {
+      display: flex;
+      justify-content: center;
+      gap: 15px;
+    }
+
+    .emoji-btn {
+      background: transparent;
+      border: 2px solid transparent;
+      font-size: 32px;
+      cursor: pointer;
+      border-radius: 50%;
+      padding: 6px;
+      transition: transform 0.2s ease, border-color 0.2s ease;
+      -webkit-tap-highlight-color: transparent; 
+    }
+
+    .emoji-btn.selected {
+      border-color: #4ade80;
+      background-color: rgba(74, 222, 128, 0.1);
+      transform: scale(1.15);
+    }
+
+    /* --- Goals List Styling --- */
+    .input-group {
+      display: flex;
+      gap: 10px;
+      margin-bottom: 20px;
+    }
+
+    input[type="text"] {
+      flex: 1;
+      padding: 12px;
+      border-radius: 8px;
+      border: 1px solid #444;
+      background: #2a2a2a;
+      color: white;
+      font-size: 16px;
+    }
+
+    input[type="text"]:focus {
+      outline: none;
+      border-color: #4ade80;
+    }
+
+    button.add-btn {
+      background: #4ade80;
+      color: #1e1e1e;
+      border: none;
+      padding: 12px 20px;
+      border-radius: 8px;
+      font-weight: bold;
+      font-size: 16px;
+      cursor: pointer;
+    }
+
+    ul {
+      list-style-type: none;
+      padding: 0;
+      margin: 0;
+    }
+
+    li {
+      background: #2a2a2a;
+      padding: 15px;
+      margin-bottom: 10px;
+      border-radius: 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      word-break: break-word;
+    }
+
+    button.delete-btn {
+      background: transparent;
+      color: #ff4d4d;
+      border: 1px solid #ff4d4d;
+      padding: 8px 12px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-weight: bold;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="container">
+    <h1>Today's Plan</h1>
+
+    <!-- Mood Tracker -->
+    <div class="mood-tracker">
+      <p>How do you feel today?</p>
+      <div class="emoji-container">
+        <button class="emoji-btn" data-mood="awful">😖</button>
+        <button class="emoji-btn" data-mood="bad">😕</button>
+        <button class="emoji-btn" data-mood="neutral">😐</button>
+        <button class="emoji-btn" data-mood="good">🙂</button>
+        <button class="emoji-btn" data-mood="great">🤩</button>
+      </div>
+    </div>
+
+    <!-- Goal Input -->
+    <div class="input-group">
+      <input type="text" id="goal-input" placeholder="Add a new goal...">
+      <button class="add-btn" id="add-btn">Add</button>
+    </div>
+
+    <!-- Goals List -->
+    <ul id="goals-list"></ul>
+  </div>
+
+  <script>
+    // --- 1. MOOD TRACKER LOGIC ---
+    const emojiBtns = document.querySelectorAll('.emoji-btn');
+    
+    // Generate a unique key for today (e.g., "planner_mood_2026-07-26")
+    const todayDate = new Date().toISOString().split('T')[0];
+    const moodStorageKey = `planner_mood_${todayDate}`;
+
+    // Load today's mood on startup
+    const savedMood = localStorage.getItem(moodStorageKey);
+    if (savedMood) {
+      const activeBtn = document.querySelector(`.emoji-btn[data-mood="${savedMood}"]`);
+      if (activeBtn) activeBtn.classList.add('selected');
+    }
+
+    // Handle tapping an emoji
+    emojiBtns.forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        // Clear selection from all
+        emojiBtns.forEach(b => b.classList.remove('selected'));
+        // Highlight tapped emoji
+        const clickedBtn = e.currentTarget;
+        clickedBtn.classList.add('selected');
+        // Save to localStorage
+        localStorage.setItem(moodStorageKey, clickedBtn.getAttribute('data-mood'));
+      });
+    });
+
+    // --- 2. GOALS LOGIC ---
+    const goalInput = document.getElementById('goal-input');
+    const addBtn = document.getElementById('add-btn');
+    const goalsList = document.getElementById('goals-list');
+
+    // Load existing goals or start empty
+    let goals = JSON.parse(localStorage.getItem('planner_goals')) || [];
+
+    function renderGoals() {
+      goalsList.innerHTML = '';
+      goals.forEach((goal, index) => {
+        const li = document.createElement('li');
+        li.textContent = goal;
+        
+        const deleteBtn = document.createElement('button');
+        deleteBtn.textContent = 'Done';
+        deleteBtn.className = 'delete-btn';
+        deleteBtn.onclick = () => {
+          goals.splice(index, 1);
+          saveGoals();
+          renderGoals();
+        };
+
+        li.appendChild(deleteBtn);
+        goalsList.appendChild(li);
+      });
+    }
+
+    function saveGoals() {
+      localStorage.setItem('planner_goals', JSON.stringify(goals));
+    }
+
+    addBtn.addEventListener('click', () => {
+      const newGoal = goalInput.value.trim();
+      if (newGoal !== '') {
+        goals.push(newGoal);
+        saveGoals();
+        renderGoals();
+        goalInput.value = '';
+      }
+    });
+
+    // --- 3. PWA SETUP ---
+    // Register the service worker so the app works offline
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('sw.js');
+    }
+
+    // Initialize the list on load
+    renderGoals();
+  </script>
+</body>
+</html>
