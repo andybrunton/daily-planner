@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Daily Planner</title>
+    <style>
+        * { box-sizing: border-box; }
+
+        body {
+            font-family: sans-serif;
+            background-color: #1a1a1a;
+            color: #ffffff;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            padding: 40px 20px;
+        }
+        
+        #dateHeader { color: #4CAF50; font-weight: 400; font-size: 1.2em; margin-top: 0; margin-bottom: 5px; text-align: center; }
+        h1 { font-weight: 300; margin-top: 0; margin-bottom: 30px; text-align: center; font-size: 1.5em; line-height: 1.3; }
+        h3 { color: #aaa; margin-bottom: 10px; border-bottom: 1px solid #444; padding-bottom: 5px;}
+        
+        .input-group {
+            display: flex;
+            width: 100%;
+            max-width: 400px;
+            gap: 10px;
+            margin-bottom: 30px;
+        }
+        input {
+            flex-grow: 1;
+            padding: 15px;
+            font-size: 16px;
+            border-radius: 8px;
+            border: none;
+            background-color: #333;
+            color: white;
+            min-width: 0; 
+        }
+        button.add-btn {
+            padding: 0 20px;
+            font-size: 16px;
+            background-color: #4CAF50;
+            color: white;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            flex-shrink: 0; 
+        }
+        
+        .list-container {
+            width: 100%;
+            max-width: 400px;
+            margin-bottom: 40px;
+        }
+        ul { list-style: none; padding: 0; margin: 0; }
+        
+        /* Goal Item Layout */
+        li.goal-item {
+            display: flex;
+            align-items: center;
+            padding: 10px 15px 10px 5px;
+            background-color: #2a2a2a;
+            margin-bottom: 8px;
+            border-radius: 6px;
+        }
+        
+        /* Drag Handle */
+        .drag-handle {
+            color: #666;
+            font-size: 24px;
+            padding: 5px 15px;
+            cursor: grab;
+            touch-action: none; 
+        }
+        
+        /* Visual feedback when dragging */
+        .dragging {
+            background-color: #3d3d3d !important;
+            box-shadow: 0 8px 16px rgba(0,0,0,0.5);
+            opacity: 0.8;
+            transform: scale(1.02);
+            z-index: 10;
+        }
+
+        .goal-text {
+            flex-grow: 1;
+            font-size: 16px;
+            cursor: pointer;
+            padding: 5px 0;
+            transition: color 0.2s ease;
+        }
+        
+        .completed {
+            text-decoration: line-through;
+            color: #666;
+        }
+
+        .actions {
+            display: flex;
+            gap: 4px;
+            margin-left: 10px;
+        }
+        .icon-btn {
+            background: none;
+            border: none;
+            color: #888;
+            font-size: 18px;
+            padding: 8px;
+            border-radius: 4px;
+            cursor: pointer;
+        }
+        .icon-btn.delete { color: #ff5252; }
+        
+        /* History Styles */
+        .history-date { color: #888; font-size: 0.85em; display: block; margin-bottom: 4px; }
+        .history-item { border-bottom: 1px solid #333; padding: 12px 0; }
+    </style>
+  <link rel="manifest" href="manifest.json">
+</head>
+<body>
+
+    <h2 id="dateHeader"></h2>
+    <h1>What do you want to have<br>done by tonight?</h1>
+
+    <div class="input-group">
+        <input type="text" id="goalInput" placeholder="Add a goal...">
+        <button class="add-btn" onclick="addGoal()">Add</button>
+    </div>
+
+    <div class="list-container" id="todaysContainer" style="display: none;">
+        <ul id="todaysList"></ul>
+    </div>
+
+    <div class="list-container" id="historyContainer" style="display: none;">
+        <h3>Previous Days</h3>
+        <ul id="historyList"></ul>
+    </div>
+
+    <script>
+        const dateObj = new Date();
+        const todayKey = dateObj.toISOString().split('T')[0]; 
+        
+        const displayDate = dateObj.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+      
+        if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('sw.js');
+}
+document.getElementById('dateHeader').innerText = displayDate;
+
+        let todaysGoals = [];
+        
+        try {
+            const savedData = localStorage.getItem(todayKey);
+            if (savedData) {
+                const parsed = savedData.startsWith('[') ? JSON.parse(savedData) : [savedData];
+                todaysGoals = parsed.map(item => typeof item === 'string' ? { text: item, completed: false } : item);
+            }
+        } catch (e) { todaysGoals = []; }
+
+        function renderToday() {
+            const list = document.getElementById('todaysList');
+            const container = document.getElementById('todaysContainer');
+            
+            list.innerHTML = '';
+            
+            if (todaysGoals.length > 0) {
+                container.style.display = 'block';
+                todaysGoals.forEach((goal, index) => {
+                    const textClass = goal.completed ? "goal-text completed" : "goal-text";
+                    
+                    list.innerHTML += `
+                        <li class="goal-item" data-index="${index}">
+                            <div class="drag-handle">≡</div>
+                            <div class="${textClass}" onclick="toggleGoal(${index})">${goal.text}</div>
+                            <div class="actions">
+                                <button class="icon-btn delete" onclick="deleteGoal(${index})">✖</button>
+                            </div>
+                        </li>
+                    `;
+                });
+            } else {
+                container.style.display = 'none';
+            }
+        }
+
+        function addGoal() {
+            const input = document.getElementById('goalInput');
+            const text = input.value.trim();
+            if (text !== "") {
+                todaysGoals.push({ text: text, completed: false }); 
+                saveAndRender();
+                input.value = ""; 
+            }
+        }
+
+        function toggleGoal(index) {
+            todaysGoals[index].completed = !todaysGoals[index].completed;
+            saveAndRender();
+        }
+
+        function deleteGoal(index) {
+            todaysGoals.splice(index, 1);
+            saveAndRender();
+        }
+
+        function saveAndRender() {
+            localStorage.setItem(todayKey, JSON.stringify(todaysGoals));
+            renderToday();
+        }
+
+        // --- MATH-BASED DRAG AND DROP ENGINE ---
+        
+        const listElement = document.getElementById('todaysList');
+        let activeDrag = null;
+
+        listElement.addEventListener('touchstart', e => {
+            if (e.target.classList.contains('drag-handle')) {
+                activeDrag = e.target.closest('li.goal-item');
+                activeDrag.classList.add('dragging');
+            }
+        }, { passive: false });
+
+        listElement.addEventListener('touchmove', e => {
+            if (!activeDrag) return;
+            e.preventDefault(); 
+            
+            const touch = e.touches[0];
+            const afterElement = getDragAfterElement(touch.clientY);
+            
+            if (afterElement == null) {
+                listElement.appendChild(activeDrag);
+            } else {
+                listElement.insertBefore(activeDrag, afterElement);
+            }
+        }, { passive: false });
+
+        listElement.addEventListener('touchend', e => {
+            if (!activeDrag) return;
+            activeDrag.classList.remove('dragging');
+            activeDrag = null;
+            
+            const newOrder = [];
+            document.querySelectorAll('#todaysList li.goal-item').forEach(li => {
+                const originalIndex = li.getAttribute('data-index');
+                newOrder.push(todaysGoals[originalIndex]);
+            });
+            
+            todaysGoals = newOrder;
+            saveAndRender();
+        });
+
+        // This helper function does the math to find the center of the list items
+        function getDragAfterElement(y) {
+            const draggableElements = [...document.querySelectorAll('#todaysList .goal-item:not(.dragging)')];
+            
+            return draggableElements.reduce((closest, child) => {
+                const box = child.getBoundingClientRect();
+                const offset = y - box.top - box.height / 2; // Distance from the center of the box
+                
+                if (offset < 0 && offset > closest.offset) {
+                    return { offset: offset, element: child };
+                } else {
+                    return closest;
+                }
+            }, { offset: Number.NEGATIVE_INFINITY }).element;
+        }
+
+        function loadHistory() {
+            const list = document.getElementById('historyList');
+            const container = document.getElementById('historyContainer');
+            const dates = Object.keys(localStorage).sort().reverse();
+            
+            let hasHistory = false;
+            dates.forEach(date => {
+                if (date !== todayKey) {
+                    hasHistory = true;
+                    try {
+                        const rawData = localStorage.getItem(date);
+                        const parsedArray = rawData.startsWith('[') ? JSON.parse(rawData) : [rawData];
+                        
+                        const formattedGoals = parsedArray.map(item => {
+                            if (typeof item === 'string') return item;
+                            return item.completed ? `<s>${item.text}</s>` : item.text;
+                        });
+
+                        list.innerHTML += `
+                            <li class="history-item">
+                                <span class="history-date">${date}</span>
+                                ${formattedGoals.join(" • ")}
+                            </li>
+                        `;
+                    } catch(e) {}
+                }
+            });
+            if (hasHistory) container.style.display = 'block';
+        }
+
+        renderToday();
+        loadHistory();
+    </script>
+</body>
+</html>
